@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aetheria — 3D World Exploration</title>
+    <meta name="description"
+        content="Explore Aetheria, a vast immersive 3D world with mystical forests, crystal caves, floating islands, and ancient ruins. Built for Meta Quest 3S.">
+    <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.5.0/dist/aframe-extras.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: #000;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+        }
+
+        #loading-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background: linear-gradient(135deg, #0a0a1a 0%, #1a0a2e 50%, #0a1a2e 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 1.2s ease-out;
+        }
+
+        #loading-screen.fade-out {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .loader-title {
+            font-size: 4rem;
+            font-weight: 200;
+            letter-spacing: 1.2rem;
+            background: linear-gradient(90deg, #7b68ee, #00ced1, #ff69b4, #7b68ee);
+            background-size: 300% 100%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: shimmer 3s ease-in-out infinite;
+            margin-bottom: 1rem;
+        }
+
+        .loader-subtitle {
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 0.9rem;
+            letter-spacing: 0.5rem;
+            text-transform: uppercase;
+            margin-bottom: 3rem;
+        }
+
+        .loader-bar-track {
+            width: 300px;
+            height: 3px;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .loader-bar-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 3px;
+            background: linear-gradient(90deg, #7b68ee, #00ced1);
+            animation: loadFill 3s ease-in-out forwards;
+        }
+
+        @keyframes shimmer {
+
+            0%,
+            100% {
+                background-position: 0% 50%;
+            }
+
+            50% {
+                background-position: 100% 50%;
+            }
+        }
+
+        @keyframes loadFill {
+            to {
+                width: 100%;
+            }
+        }
+
+        #hud {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 100;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            padding: 10px 20px;
+            border-radius: 16px;
+            background: rgba(10, 10, 30, 0.7);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(123, 104, 238, 0.2);
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            opacity: 0;
+            animation: fadeInUp 0.8s 3.5s forwards;
+        }
+
+        .hud-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 0.75rem;
+            letter-spacing: 0.05rem;
+        }
+
+        .hud-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            animation: pulse-dot 2s ease-in-out infinite;
+        }
+
+        .hud-dot.green {
+            background: #00ced1;
+            box-shadow: 0 0 8px #00ced1;
+        }
+
+        .hud-dot.purple {
+            background: #7b68ee;
+            box-shadow: 0 0 8px #7b68ee;
+        }
+
+        .hud-sep {
+            width: 1px;
+            height: 16px;
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateX(-50%) translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateX(-50%) translateY(0);
+            }
+        }
+
+        @keyframes pulse-dot {
+
+            0%,
+            100% {
+                opacity: 0.6;
+            }
+
+            50% {
+                opacity: 1;
+            }
+        }
+
+        #info-panel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 100;
+            padding: 16px 20px;
+            border-radius: 12px;
+            max-width: 280px;
+            background: rgba(10, 10, 30, 0.75);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(123, 104, 238, 0.15);
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 0.8rem;
+            line-height: 1.5;
+            opacity: 0;
+            transform: translateX(20px);
+            transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            pointer-events: none;
+        }
+
+        #info-panel.visible {
+            opacity: 1;
+            transform: translateX(0);
+            pointer-events: auto;
+        }
+
+        #info-panel h3 {
+            font-size: 0.9rem;
+            font-weight: 600;
+            margin-bottom: 6px;
+            background: linear-gradient(90deg, #7b68ee, #00ced1);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* Accessibility Toggle */
+        #a11y-toggle {
+            background: none;
+            border: 1.5px solid rgba(255, 220, 0, 0.5);
+            color: rgba(255, 220, 0, 0.85);
+            font-size: 0.72rem;
+            font-family: inherit;
+            letter-spacing: 0.04rem;
+            padding: 4px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.25s ease;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        #a11y-toggle:hover {
+            background: rgba(255, 220, 0, 0.12);
+            border-color: rgba(255, 220, 0, 0.8);
+        }
+
+        #a11y-toggle.active {
+            background: rgba(255, 220, 0, 0.18);
+            border-color: #ffdc00;
+            color: #ffdc00;
+        }
+
+        #a11y-toggle .icon {
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Loading Screen -->
+    <div id="loading-screen">
+        <div class="loader-title">AETHERIA</div>
+        <div class="loader-subtitle">Preparing your world</div>
+        <div class="loader-bar-track">
+            <div class="loader-bar-fill"></div>
+        </div>
+    </div>
+
+    <!-- Desktop HUD -->
+    <div id="hud">
+        <div class="hud-item"><span class="hud-dot green"></span> World Active</div>
+        <div class="hud-sep"></div>
+        <div class="hud-item"><span class="hud-dot purple"></span> <span id="biome-label">Enchanted Grove</span></div>
+        <div class="hud-sep"></div>
+        <div class="hud-item">WASD / Quest Controllers</div>
+        <div class="hud-sep"></div>
+        <button id="a11y-toggle" class="active" onclick="toggleEscapeArrows()">
+            <span class="icon">♿</span> Escape Arrows: ON
+        </button>
+    </div>
+
+    <!-- Info Panel -->
+    <div id="info-panel">
+        <h3 id="info-title"></h3>
+        <p id="info-desc"></p>
+    </div>
+
+    <!-- ===================== A-FRAME SCENE ===================== -->
+    <a-scene vr-mode-ui="enabled: true"
+        renderer="antialias: true; colorManagement: true; sortObjects: true; physicallyCorrectLights: false; logarithmicDepthBuffer: true"
+        fog="type: exponential; color: #1a0a2e; density: 0.012" loading-screen="enabled: false"
+        webxr="requiredFeatures: local-floor; optionalFeatures: hand-tracking">
+        <!-- ===== ASSETS ===== -->
+        <a-assets timeout="8000">
+            <!-- Procedural textures generated via components -->
+        </a-assets>
+
+        <!-- ===== SKY & ATMOSPHERE ===== -->
+        <a-sky id="sky-dome" material="shader: flat; side: back" sky-gradient></a-sky>
+
+        <!-- Stars -->
+        <a-entity id="starfield" star-field="count: 600; radius: 180"></a-entity>
+
+        <!-- Ambient Light -->
+        <a-entity light="type: ambient; color: #4a3a6e; intensity: 0.35"></a-entity>
+
+        <!-- Directional "Moon" Light -->
+        <a-entity id="moon-light"
+            light="type: directional; color: #b8c6ff; intensity: 0.6; castShadow: true; shadowMapWidth: 2048; shadowMapHeight: 2048; shadowCameraLeft: -60; shadowCameraRight: 60; shadowCameraTop: 60; shadowCameraBottom: -60"
+            position="-30 50 -20">
+        </a-entity>
+
+        <!-- Secondary fill light -->
+        <a-entity light="type: directional; color: #ff69b4; intensity: 0.15" position="20 30 30"></a-entity>
+
+        <!-- Point light moving glow -->
+        <a-entity id="wandering-light" light="type: point; color: #00ced1; intensity: 0.8; distance: 30; decay: 2"
+            position="0 8 0" wandering-light></a-entity>
+
+        <!-- ===== GROUND / TERRAIN ===== -->
+        <a-entity id="ground" procedural-terrain></a-entity>
+
+        <!-- Water plane -->
+        <a-circle id="water" radius="120" rotation="-90 0 0" position="0 -0.3 0"
+            material="color: #0a3a5a; opacity: 0.55; transparent: true; metalness: 0.9; roughness: 0.1; side: double"
+            water-ripple>
+        </a-circle>
+
+        <!-- ===== ENCHANTED GROVE (Center Biome) ===== -->
+        <a-entity id="enchanted-grove" position="0 0 0">
+            <!-- Mystical Trees -->
+            <a-entity tree-cluster="count: 18; radius: 25; minHeight: 4; maxHeight: 9; biome: enchanted"></a-entity>
+
+            <!-- Glowing mushrooms -->
+            <a-entity mushroom-cluster="count: 30; radius: 20"></a-entity>
+
+            <!-- Floating luminous orbs -->
+            <a-entity firefly-swarm="count: 40; radius: 20; height: 8"></a-entity>
+
+            <!-- Ancient stone circle -->
+            <a-entity id="stone-circle" position="0 0 0" stone-circle="radius: 6; count: 8"></a-entity>
+
+            <!-- Central altar with crystal -->
+            <a-entity id="central-crystal" position="0 1.8 0" crystal-formation="color: #7b68ee; size: 0.8; glow: true"
+                info-point="title: Ancient Nexus Crystal; desc: The heart of Aetheria pulses with arcane energy. Legend says it connects all biomes through ley lines beneath the surface.">
+            </a-entity>
+        </a-entity>
+
+        <!-- ===== CRYSTAL CAVERNS (North Biome) ===== -->
+        <a-entity id="crystal-caverns" position="0 0 -40">
+            <!-- Cave entrance arch -->
+            <a-entity cave-arch="width: 8; height: 6" position="0 0 10"></a-entity>
+
+            <!-- Crystal formations -->
+            <a-entity crystal-cluster="count: 25; radius: 15; colors: #00ced1, #7b68ee, #ff69b4, #00ff88"></a-entity>
+
+            <!-- Glowing stalagmites -->
+            <a-entity stalagmite-field="count: 15; radius: 12"></a-entity>
+
+            <!-- Bioluminescent pool -->
+            <a-circle radius="4" rotation="-90 0 0" position="0 0.05 -5"
+                material="color: #00ced1; emissive: #00ced1; emissiveIntensity: 0.3; opacity: 0.7; transparent: true; metalness: 0.95; roughness: 0.05"
+                info-point="title: Luminous Pool; desc: Crystal-clear waters infused with dissolved minerals create this otherworldly glow. The pool is said to reveal visions of distant lands.">
+            </a-circle>
+            <a-entity light="type: point; color: #00ced1; intensity: 0.6; distance: 15" position="0 1 -5"></a-entity>
+        </a-entity>
+
+        <!-- ===== FLOATING ISLANDS (East Biome) ===== -->
+        <a-entity id="floating-islands" position="40 0 0">
+            <a-entity floating-island="size: 5; height: 8" position="0 8 0"
+                info-point="title: Sky Haven; desc: Defying gravity, these islands hover above the world. Ancient enchantments keep them aloft, their undersides trailing luminous vines.">
+            </a-entity>
+            <a-entity floating-island="size: 3.5; height: 12" position="8 12 -5"></a-entity>
+            <a-entity floating-island="size: 4; height: 10" position="-6 10 4"></a-entity>
+            <a-entity floating-island="size: 2.5; height: 15" position="4 15 8"></a-entity>
+            <a-entity floating-island="size: 3; height: 6" position="-3 6 -8"></a-entity>
+
+            <!-- Connecting energy beams between islands -->
+            <a-entity energy-beam="from: 0 8 0; to: 8 12 -5; color: #7b68ee"></a-entity>
+            <a-entity energy-beam="from: 0 8 0; to: -6 10 4; color: #00ced1"></a-entity>
+            <a-entity energy-beam="from: 8 12 -5; to: 4 15 8; color: #ff69b4"></a-entity>
+
+            <!-- Waterfall from floating island -->
+            <a-entity particle-waterfall="height: 8; width: 1" position="2 4 0"></a-entity>
+        </a-entity>
+
+        <!-- ===== ANCIENT RUINS (South Biome) ===== -->
+        <a-entity id="ancient-ruins" position="0 0 40">
+            <!-- Ruined columns -->
+            <a-entity ruin-columns="count: 12; radius: 10; maxHeight: 7"></a-entity>
+
+            <!-- Broken archway -->
+            <a-entity position="0 0 0">
+                <a-box width="1" height="6" depth="1" position="-3 3 0" material="color: #8a7a6a; roughness: 0.9"
+                    rotation="0 0 -3"></a-box>
+                <a-box width="1" height="6" depth="1" position="3 3 0" material="color: #8a7a6a; roughness: 0.9"
+                    rotation="0 0 5"></a-box>
+                <a-box width="7.5" height="0.8" depth="1.2" position="0 5.8 0" material="color: #8a7a6a; roughness: 0.9"
+                    rotation="0 0 2"></a-box>
+            </a-entity>
+
+            <!-- Mystical rune stones -->
+            <a-entity rune-stones="count: 6; radius: 5"></a-entity>
+
+            <!-- Ancient portal frame -->
+            <a-entity id="portal" position="0 3 -8" portal-effect
+                info-point="title: The Forgotten Portal; desc: Once a gateway to other realms, this portal still flickers with residual magic. The runes around it speak of worlds beyond counting.">
+            </a-entity>
+
+            <!-- Overgrown vegetation on ruins -->
+            <a-entity tree-cluster="count: 8; radius: 12; minHeight: 2; maxHeight: 4; biome: ruins"></a-entity>
+        </a-entity>
+
+        <!-- ===== BIOLUMINESCENT MARSH (West Biome) ===== -->
+        <a-entity id="bio-marsh" position="-40 0 0">
+            <!-- Marsh water -->
+            <a-circle radius="18" rotation="-90 0 0" position="0 0.02 0"
+                material="color: #0a2a2a; emissive: #003a3a; emissiveIntensity: 0.15; opacity: 0.6; transparent: true; metalness: 0.8; roughness: 0.2; side: double">
+            </a-circle>
+
+            <!-- Bioluminescent plants -->
+            <a-entity bio-plants="count: 35; radius: 16"></a-entity>
+
+            <!-- Giant lily pads -->
+            <a-entity lily-pads="count: 10; radius: 14"></a-entity>
+
+            <!-- Marsh trees (willows) -->
+            <a-entity tree-cluster="count: 10; radius: 18; minHeight: 5; maxHeight: 8; biome: marsh"></a-entity>
+
+            <!-- Fog particles -->
+            <a-entity marsh-fog="radius: 18; count: 20"></a-entity>
+
+            <!-- Mysterious shrine -->
+            <a-entity position="0 0 0">
+                <a-box width="2" height="0.3" depth="2" position="0 0.15 0"
+                    material="color: #2a3a2a; roughness: 0.8"></a-box>
+                <a-entity crystal-formation="color: #00ff88; size: 0.5; glow: true" position="0 0.8 0"
+                    info-point="title: Marsh Shrine; desc: The marsh folk once left offerings here to appease the spirits of the deep. The crystal still hums with a strange, organic energy.">
+                </a-entity>
+            </a-entity>
+
+            <a-entity light="type: point; color: #00ff88; intensity: 0.4; distance: 20" position="0 3 0"></a-entity>
+        </a-entity>
+
+        <!-- ===== PATH MARKERS between biomes ===== -->
+        <a-entity path-markers="from: 0 0 0; to: 0 0 -40; count: 8; color: #00ced1"></a-entity>
+        <a-entity path-markers="from: 0 0 0; to: 40 0 0; count: 8; color: #7b68ee"></a-entity>
+        <a-entity path-markers="from: 0 0 0; to: 0 0 40; count: 8; color: #ff69b4"></a-entity>
+        <a-entity path-markers="from: 0 0 0; to: -40 0 0; count: 8; color: #00ff88"></a-entity>
+
+        <!-- ===== ACCESSIBILITY: ESCAPE ROUTE ARROWS ===== -->
+        <!-- Arrows from Crystal Caverns (North) back to spawn -->
+        <a-entity id="escape-arrows-group">
+            <a-entity escape-route-arrows="from: 0 0 -40; to: 0 0 8; count: 10; label: EXIT → Spawn"></a-entity>
+            <!-- Arrows from Floating Islands (East) back to spawn -->
+            <a-entity escape-route-arrows="from: 40 0 0; to: 0 0 8; count: 10; label: EXIT → Spawn"></a-entity>
+            <!-- Arrows from Ancient Ruins (South) back to spawn -->
+            <a-entity escape-route-arrows="from: 0 0 40; to: 0 0 8; count: 10; label: EXIT → Spawn"></a-entity>
+            <!-- Arrows from Bioluminescent Marsh (West) back to spawn -->
+            <a-entity escape-route-arrows="from: -40 0 0; to: 0 0 8; count: 10; label: EXIT → Spawn"></a-entity>
+            <!-- Center hub arrows pointing to exit (spawn point z=8) -->
+            <a-entity escape-route-arrows="from: 0 0 0; to: 0 0 8; count: 3; label: EXIT"></a-entity>
+        </a-entity>
+
+        <!-- ===== PLAYER RIG ===== -->
+        <a-entity id="rig" movement-controls="speed: 0.12; fly: false; constrainToNavMesh: false" position="0 0 8"
+            biome-detector>
+            <!-- Camera -->
+            <a-entity id="camera" camera="active: true; fov: 75; near: 0.1; far: 300" position="0 1.6 0"
+                look-controls="pointerLockEnabled: true; magicWindowTrackingEnabled: false"
+                wasd-controls="enabled: false">
+                <!-- Desktop cursor -->
+                <a-entity cursor="fuse: false; rayOrigin: mouse"
+                    raycaster="far: 40; objects: [info-point], [teleport-target]" position="0 0 -0.5"
+                    geometry="primitive: ring; radiusInner: 0.003; radiusOuter: 0.006"
+                    material="color: #fff; shader: flat; opacity: 0.6">
+                </a-entity>
+            </a-entity>
+
+            <!-- Left Hand (Meta Quest 3S) -->
+            <a-entity id="left-hand" oculus-touch-controls="hand: left; model: true"
+                teleport-controls="cameraRig: #rig; teleportOrigin: #camera; button: trigger; curveShootingSpeed: 10; landingNormal: 0 1 0; landingMaxAngle: 45"
+                raycaster="far: 30; objects: [info-point]; showLine: true; lineColor: #7b68ee; lineOpacity: 0.5; origin: 0 0 0; direction: 0 0 -1">
+            </a-entity>
+
+            <!-- Right Hand (Meta Quest 3S) -->
+            <a-entity id="right-hand" oculus-touch-controls="hand: right; model: true"
+                teleport-controls="cameraRig: #rig; teleportOrigin: #camera; button: trigger; curveShootingSpeed: 10; landingNormal: 0 1 0; landingMaxAngle: 45"
+                raycaster="far: 30; objects: [info-point]; showLine: true; lineColor: #00ced1; lineOpacity: 0.5; origin: 0 0 0; direction: 0 0 -1">
+            </a-entity>
+
+            <!-- Hand tracking (Quest 3S passthrough) -->
+            <a-entity id="left-hand-tracking"
+                hand-tracking-controls="hand: left; modelStyle: mesh; modelColor: #7b68ee"></a-entity>
+            <a-entity id="right-hand-tracking"
+                hand-tracking-controls="hand: right; modelStyle: mesh; modelColor: #00ced1"></a-entity>
+        </a-entity>
+
+        <!-- ===== VR UI Panel ===== -->
+        <a-entity id="vr-info-panel" position="0 2.5 -3" visible="false" look-at="[camera]"
+            geometry="primitive: plane; width: 1.5; height: 0.8"
+            material="color: #0a0a1a; opacity: 0.85; transparent: true; shader: flat; side: double" vr-panel>
+            <a-text id="vr-info-title" value="" position="0 0.2 0.01" align="center" width="1.3" color="#7b68ee"
+                font="roboto"></a-text>
+            <a-text id="vr-info-desc" value="" position="0 -0.05 0.01" align="center" width="1.2" color="#cccccc"
+                font="roboto" wrap-count="40"></a-text>
+        </a-entity>
+
+    </a-scene>
+
+    <!-- ===================== COMPONENTS ===================== -->
+    <script>
+        /* ───────── Utility Helpers ───────── */
+        const TAU = Math.PI * 2;
+        const lerp = (a, b, t) => a + (b - a) * t;
+        const rand = (min, max) => Math.random() * (max - min) + min;
+        const randInt = (min, max) => Math.floor(rand(min, max));
+        const hsl = (h, s, l) => `hsl(${h}, ${s}%, ${l}%)`;
+
+        function createGeomMesh(geom, mat) {
+            const mesh = new THREE.Mesh(geom, mat);
+            return mesh;
+        }
+
+        /* ───────── Sky Gradient ───────── */
+        AFRAME.registerComponent('sky-gradient', {
+            init() {
+                const vertexShader = `
+          varying vec3 vWorldPosition;
+          void main() {
+            vec4 worldPos = modelMatrix * vec4(position, 1.0);
+            vWorldPosition = worldPos.xyz;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `;
+                const fragmentShader = `
+          varying vec3 vWorldPosition;
+          void main() {
+            float h = normalize(vWorldPosition).y;
+            vec3 bottomColor = vec3(0.06, 0.02, 0.12);
+            vec3 midColor = vec3(0.08, 0.04, 0.18);
+            vec3 topColor = vec3(0.02, 0.02, 0.06);
+            vec3 color = mix(bottomColor, midColor, smoothstep(-0.1, 0.2, h));
+            color = mix(color, topColor, smoothstep(0.2, 0.8, h));
+            // Aurora band
+            float aurora = smoothstep(0.25, 0.35, h) * smoothstep(0.55, 0.40, h);
+            vec3 auroraColor = mix(vec3(0.0, 0.8, 0.6), vec3(0.5, 0.2, 0.9), h * 2.0);
+            color += auroraColor * aurora * 0.15;
+            gl_FragColor = vec4(color, 1.0);
+          }
+        `;
+                this.el.getObject3D('mesh').material = new THREE.ShaderMaterial({
+                    vertexShader, fragmentShader, side: THREE.BackSide
+                });
+            }
+        });
+
+        /* ───────── Star Field ───────── */
+        AFRAME.registerComponent('star-field', {
+            schema: { count: { default: 500 }, radius: { default: 180 } },
+            init() {
+                const { count, radius } = this.data;
+                const geom = new THREE.BufferGeometry();
+                const positions = new Float32Array(count * 3);
+                const sizes = new Float32Array(count);
+                for (let i = 0; i < count; i++) {
+                    const theta = Math.random() * TAU;
+                    const phi = Math.acos(Math.random() * 0.8 + 0.2); // upper hemisphere bias
+                    const r = radius * (0.85 + Math.random() * 0.15);
+                    positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                    positions[i * 3 + 1] = r * Math.cos(phi);
+                    positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+                    sizes[i] = rand(0.3, 1.2);
+                }
+                geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                geom.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+
+                const mat = new THREE.PointsMaterial({
+                    color: 0xffffff, size: 0.5, sizeAttenuation: true, transparent: true, opacity: 0.8
+                });
+                this.el.setObject3D('mesh', new THREE.Points(geom, mat));
+            }
+        });
+
+        /* ───────── Procedural Terrain ───────── */
+        AFRAME.registerComponent('procedural-terrain', {
+            init() {
+                const size = 200, segments = 100;
+                const geom = new THREE.PlaneGeometry(size, size, segments, segments);
+                const positions = geom.attributes.position.array;
+
+                // Simple noise-like terrain
+                for (let i = 0; i < positions.length; i += 3) {
+                    const x = positions[i], z = positions[i + 1];
+                    let y = 0;
+                    // Large rolling hills
+                    y += Math.sin(x * 0.05) * Math.cos(z * 0.04) * 2.5;
+                    y += Math.sin(x * 0.12 + 1.5) * Math.cos(z * 0.1 + 0.7) * 1.2;
+                    // Medium bumps
+                    y += Math.sin(x * 0.25 + z * 0.3) * 0.5;
+                    // Small detail
+                    y += Math.sin(x * 0.8 + z * 0.6) * 0.15;
+                    // Flatten center area for starting zone
+                    const distFromCenter = Math.sqrt(x * x + z * z);
+                    const flatten = Math.max(0, 1 - distFromCenter / 15);
+                    y *= (1 - flatten * 0.9);
+                    positions[i + 2] = y;
+                }
+                geom.computeVertexNormals();
+
+                // Vertex colors for terrain variation
+                const colors = new Float32Array(positions.length);
+                for (let i = 0; i < positions.length; i += 3) {
+                    const y = positions[i + 2];
+                    const x = positions[i], z = positions[i + 1];
+                    let r, g, b;
+                    if (y < 0) {
+                        r = 0.04; g = 0.12; b = 0.08; // dark marsh
+                    } else if (y < 1) {
+                        r = 0.06; g = 0.18; b = 0.08; // grass
+                    } else if (y < 2) {
+                        r = 0.1; g = 0.15; b = 0.06; // hill
+                    } else {
+                        r = 0.15; g = 0.12; b = 0.1; // rocky
+                    }
+                    // Add some variation
+                    const v = rand(-0.02, 0.02);
+                    colors[i] = r + v; colors[i + 1] = g + v; colors[i + 2] = b + v;
+                }
+                geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+                const mat = new THREE.MeshStandardMaterial({
+                    vertexColors: true, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide
+                });
+
+                const mesh = new THREE.Mesh(geom, mat);
+                mesh.rotation.x = -Math.PI / 2;
+                mesh.receiveShadow = true;
+                this.el.setObject3D('mesh', mesh);
+            }
+        });
+
+        /* ───────── Water Ripple ───────── */
+        AFRAME.registerComponent('water-ripple', {
+            tick(t) {
+                const mesh = this.el.getObject3D('mesh');
+                if (!mesh) return;
+                mesh.material.opacity = 0.45 + Math.sin(t * 0.001) * 0.08;
+            }
+        });
+
+        /* ───────── Tree Cluster ───────── */
+        AFRAME.registerComponent('tree-cluster', {
+            schema: {
+                count: { default: 15 }, radius: { default: 20 },
+                minHeight: { default: 3 }, maxHeight: { default: 7 },
+                biome: { default: 'enchanted' }
+            },
+            init() {
+                const { count, radius, minHeight, maxHeight, biome } = this.data;
+                const group = new THREE.Group();
+
+                for (let i = 0; i < count; i++) {
+                    const angle = rand(0, TAU);
+                    const dist = rand(3, radius);
+                    const x = Math.cos(angle) * dist;
+                    const z = Math.sin(angle) * dist;
+                    const height = rand(minHeight, maxHeight);
+
+                    // Trunk
+                    const trunkGeo = new THREE.CylinderGeometry(0.15, 0.25, height, 6);
+                    let trunkColor, leafColor, leafEmissive;
+                    if (biome === 'enchanted') {
+                        trunkColor = new THREE.Color().setHSL(rand(0.07, 0.12), 0.3, rand(0.15, 0.25));
+                        leafColor = new THREE.Color().setHSL(rand(0.75, 0.85), 0.5, rand(0.25, 0.4));
+                        leafEmissive = new THREE.Color().setHSL(rand(0.75, 0.85), 0.6, 0.1);
+                    } else if (biome === 'marsh') {
+                        trunkColor = new THREE.Color().setHSL(0.1, 0.2, 0.15);
+                        leafColor = new THREE.Color().setHSL(rand(0.25, 0.38), 0.35, rand(0.2, 0.3));
+                        leafEmissive = new THREE.Color().setHSL(0.35, 0.3, 0.03);
+                    } else {
+                        trunkColor = new THREE.Color().setHSL(0.08, 0.25, 0.2);
+                        leafColor = new THREE.Color().setHSL(rand(0.3, 0.42), 0.4, rand(0.15, 0.25));
+                        leafEmissive = new THREE.Color(0x000000);
+                    }
+
+                    const trunkMat = new THREE.MeshStandardMaterial({ color: trunkColor, roughness: 0.9 });
+                    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+                    trunk.position.set(x, height / 2, z);
+                    trunk.castShadow = true;
+                    group.add(trunk);
+
+                    // Canopy (multiple spheres for organic look)
+                    const canopyCount = randInt(2, 4);
+                    for (let c = 0; c < canopyCount; c++) {
+                        const cRadius = rand(1, 2.2);
+                        const cGeo = biome === 'marsh'
+                            ? new THREE.SphereGeometry(cRadius, 6, 5)
+                            : new THREE.IcosahedronGeometry(cRadius, 1);
+                        const cMat = new THREE.MeshStandardMaterial({
+                            color: leafColor, emissive: leafEmissive, emissiveIntensity: biome === 'enchanted' ? 0.2 : 0.05,
+                            roughness: 0.7, transparent: true, opacity: 0.9
+                        });
+                        const canopy = new THREE.Mesh(cGeo, cMat);
+                        canopy.position.set(
+                            x + rand(-0.8, 0.8),
+                            height + rand(-0.5, 1),
+                            z + rand(-0.8, 0.8)
+                        );
+                        canopy.castShadow = true;
+                        group.add(canopy);
+                    }
+                }
+                this.el.setObject3D('mesh', group);
+            }
+        });
+
+        /* ───────── Mushroom Cluster ───────── */
+        AFRAME.registerComponent('mushroom-cluster', {
+            schema: { count: { default: 20 }, radius: { default: 15 } },
+            init() {
+                const { count, radius } = this.data;
+                const group = new THREE.Group();
+
+                for (let i = 0; i < count; i++) {
+                    const angle = rand(0, TAU);
+                    const dist = rand(1, radius);
+                    const x = Math.cos(angle) * dist;
+                    const z = Math.sin(angle) * dist;
+                    const h = rand(0.3, 1.2);
+                    const capR = rand(0.2, 0.6);
+
+                    const hue = rand(0.8, 1.0) % 1;
+                    const emissiveColor = new THREE.Color().setHSL(hue, 0.8, 0.4);
+
+                    // Stem
+                    const stemGeo = new THREE.CylinderGeometry(0.06, 0.08, h, 5);
+                    const stemMat = new THREE.MeshStandardMaterial({ color: 0xccccaa, roughness: 0.8 });
+                    const stem = new THREE.Mesh(stemGeo, stemMat);
+                    stem.position.set(x, h / 2, z);
+                    group.add(stem);
+
+                    // Cap
+                    const capGeo = new THREE.SphereGeometry(capR, 8, 6, 0, TAU, 0, Math.PI / 2);
+                    const capMat = new THREE.MeshStandardMaterial({
+                        color: emissiveColor, emissive: emissiveColor, emissiveIntensity: 0.5,
+                        roughness: 0.4, transparent: true, opacity: 0.85
+                    });
+                    const cap = new THREE.Mesh(capGeo, capMat);
+                    cap.position.set(x, h, z);
+                    group.add(cap);
+                }
+                this.el.setObject3D('mesh', group);
+            }
+        });
+
+        /* ───────── Firefly Swarm ───────── */
+        AFRAME.registerComponent('firefly-swarm', {
+            schema: { count: { default: 30 }, radius: { default: 15 }, height: { default: 6 } },
+            init() {
+                const { count, radius, height } = this.data;
+                const geom = new THREE.BufferGeometry();
+                this.basePositions = new Float32Array(count * 3);
+                const positions = new Float32Array(count * 3);
+                const colors = new Float32Array(count * 3);
+                this.speeds = [];
+
+                for (let i = 0; i < count; i++) {
+                    const a = rand(0, TAU), d = rand(1, radius);
+                    const x = Math.cos(a) * d, z = Math.sin(a) * d, y = rand(0.5, height);
+                    this.basePositions[i * 3] = x;
+                    this.basePositions[i * 3 + 1] = y;
+                    this.basePositions[i * 3 + 2] = z;
+                    positions[i * 3] = x; positions[i * 3 + 1] = y; positions[i * 3 + 2] = z;
+
+                    const c = new THREE.Color().setHSL(rand(0.12, 0.2), 0.9, 0.7);
+                    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+                    this.speeds.push(rand(0.5, 2));
+                }
+                geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+                const mat = new THREE.PointsMaterial({
+                    size: 0.15, vertexColors: true, transparent: true, opacity: 0.9,
+                    blending: THREE.AdditiveBlending, depthWrite: false
+                });
+                this.points = new THREE.Points(geom, mat);
+                this.el.setObject3D('mesh', this.points);
+            },
+            tick(t) {
+                const pos = this.points.geometry.attributes.position.array;
+                const base = this.basePositions;
+                const time = t * 0.001;
+                for (let i = 0; i < pos.length / 3; i++) {
+                    const s = this.speeds[i];
+                    pos[i * 3] = base[i * 3] + Math.sin(time * s + i) * 1.5;
+                    pos[i * 3 + 1] = base[i * 3 + 1] + Math.sin(time * s * 0.7 + i * 2) * 0.8;
+                    pos[i * 3 + 2] = base[i * 3 + 2] + Math.cos(time * s * 0.9 + i * 3) * 1.5;
+                }
+                this.points.geometry.attributes.position.needsUpdate = true;
+                this.points.material.opacity = 0.6 + Math.sin(time * 2) * 0.3;
+            }
+        });
+
+        /* ───────── Stone Circle ───────── */
+        AFRAME.registerComponent('stone-circle', {
+            schema: { radius: { default: 5 }, count: { default: 8 } },
+            init() {
+                const { radius, count } = this.data;
+                const group = new THREE.Group();
+                for (let i = 0; i < count; i++) {
+                    const angle = (i / count) * TAU;
+                    const x = Math.cos(angle) * radius;
+                    const z = Math.sin(angle) * radius;
+                    const h = rand(1.5, 3.5);
+                    const geo = new THREE.BoxGeometry(rand(0.6, 1), h, rand(0.4, 0.8));
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: new THREE.Color().setHSL(0, 0, rand(0.2, 0.35)),
+                        roughness: 0.95, metalness: 0.05
+                    });
+                    const stone = new THREE.Mesh(geo, mat);
+                    stone.position.set(x, h / 2, z);
+                    stone.rotation.y = angle + rand(-0.3, 0.3);
+                    stone.rotation.z = rand(-0.1, 0.1);
+                    stone.castShadow = true;
+                    group.add(stone);
+                }
+                // Center pedestal
+                const pedGeo = new THREE.CylinderGeometry(0.8, 1, 1.2, 8);
+                const pedMat = new THREE.MeshStandardMaterial({ color: 0x3a3a4a, roughness: 0.8, metalness: 0.2 });
+                const pedestal = new THREE.Mesh(pedGeo, pedMat);
+                pedestal.position.y = 0.6;
+                group.add(pedestal);
+
+                this.el.setObject3D('mesh', group);
+            }
+        });
+
+        /* ───────── Crystal Formation ───────── */
+        AFRAME.registerComponent('crystal-formation', {
+            schema: {
+                color: { type: 'color', default: '#7b68ee' },
+                size: { default: 0.5 },
+                glow: { default: false }
+            },
+            init() {
+                const { color, size, glow } = this.data;
+                const group = new THREE.Group();
+                const col = new THREE.Color(color);
+                const count = randInt(3, 6);
+
+                for (let i = 0; i < count; i++) {
+                    const h = rand(size * 0.5, size * 2);
+                    const r = rand(size * 0.1, size * 0.3);
+                    const geo = new THREE.ConeGeometry(r, h, randInt(4, 6));
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: col, emissive: col,
+                        emissiveIntensity: glow ? 0.4 : 0.1,
+                        roughness: 0.1, metalness: 0.8,
+                        transparent: true, opacity: 0.85
+                    });
+                    const crystal = new THREE.Mesh(geo, mat);
+                    crystal.position.set(rand(-size * 0.5, size * 0.5), h / 2, rand(-size * 0.5, size * 0.5));
+                    crystal.rotation.set(rand(-0.2, 0.2), rand(0, TAU), rand(-0.3, 0.3));
+                    group.add(crystal);
+                }
+
+                if (glow) {
+                    // Add point light
+                    const light = new THREE.PointLight(col, 0.5, 8);
+                    light.position.set(0, size, 0);
+                    group.add(light);
+                    this.light = light;
+                }
+
+                this.el.setObject3D('mesh', group);
+            },
+            tick(t) {
+                if (this.light) {
+                    this.light.intensity = 0.4 + Math.sin(t * 0.002) * 0.2;
+                }
+                // Slow rotation
+                const mesh = this.el.getObject3D('mesh');
+                if (mesh) mesh.rotation.y = t * 0.0003;
+            }
+        });
+
+        /* ───────── Crystal Cluster (Cave) ───────── */
+        AFRAME.registerComponent('crystal-cluster', {
+            schema: {
+                count: { default: 20 }, radius: { default: 12 },
+                colors: { type: 'string', default: '#00ced1, #7b68ee, #ff69b4' }
+            },
+            init() {
+                const { count, radius, colors } = this.data;
+                const colorArr = colors.split(',').map(c => new THREE.Color(c.trim()));
+                const group = new THREE.Group();
+
+                for (let i = 0; i < count; i++) {
+                    const angle = rand(0, TAU), dist = rand(2, radius);
+                    const x = Math.cos(angle) * dist, z = Math.sin(angle) * dist;
+                    const col = colorArr[Math.floor(Math.random() * colorArr.length)];
+                    const h = rand(0.8, 3);
+                    const r = rand(0.1, 0.4);
+
+                    const geo = new THREE.ConeGeometry(r, h, randInt(4, 6));
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: col, emissive: col, emissiveIntensity: 0.35,
+                        roughness: 0.05, metalness: 0.9,
+                        transparent: true, opacity: 0.8
+                    });
+                    const crystal = new THREE.Mesh(geo, mat);
+                    crystal.position.set(x, h / 2, z);
+                    crystal.rotation.set(rand(-0.3, 0.3), rand(0, TAU), rand(-0.3, 0.3));
+                    group.add(crystal);
+                }
+                this.el.setObject3D('mesh', group);
+            }
+        });
+
+        /* ───────── Stalagmite Field ───────── */
+        AFRAME.registerComponent('stalagmite-field', {
+            schema: { count: { default: 12 }, radius: { default: 10 } },
+            init() {
+                const group = new THREE.Group();
+                const { count, radius } = this.data;
+                for (let i = 0; i < count; i++) {
+                    const a = rand(0, TAU), d = rand(2, radius);
+                    const x = Math.cos(a) * d, z = Math.sin(a) * d;
+                    const h = rand(1, 4);
+                    const geo = new THREE.ConeGeometry(rand(0.3, 0.7), h, 5);
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: new THREE.Color().setHSL(0, 0, rand(0.18, 0.28)),
+                        roughness: 0.9
+                    });
+                    const stmite = new THREE.Mesh(geo, mat);
+                    stmite.position.set(x, h / 2, z);
+                    group.add(stmite);
+                }
+                this.el.setObject3D('mesh', group);
+            }
+        });
+
+        /* ───────── Cave Arch ───────── */
+        AFRAME.registerComponent('cave-arch', {
+            schema: { width: { default: 6 }, height: { default: 5 } },
+            init() {
+                const { width, height } = this.data;
+                const group = new THREE.Group();
+                const mat = new THREE.MeshStandardMaterial({ color: 0x2a2a3a, roughness: 0.95 });
+
+                // Left pillar
+                const lGeo = new THREE.BoxGeometry(1.5, height, 2);
+                const left = new THREE.Mesh(lGeo, mat);
+                left.position.set(-width / 2, height / 2, 0);
+                group.add(left);
+
+                // Right pillar
+                const right = new THREE.Mesh(lGeo, mat);
+                right.position.set(width / 2, height / 2, 0);
+                group.add(right);
+
+                // Arch top
+                const archGeo = new THREE.TorusGeometry(width / 2, 0.8, 8, 12, Math.PI);
+                const arch = new THREE.Mesh(archGeo, mat);
+                arch.position.set(0, height, 0);
+                arch.rotation.z = Math.PI;
+                group.add(arch);
+
+                this.el.setObject3D('mesh', group);
+            }
+        });
+
+        /* ───────── Floating Island ───────── */
+        AFRAME.registerComponent('floating-island', {
+            schema: { size: { default: 4 }, height: { default: 8 } },
+            init() {
+                const { size, height } = this.data;
+                const group = new THREE.Group();
+
+                // Top surface
+                const topGeo = new THREE.CylinderGeometry(size, size * 0.7, 1.5, 8);
+                const topMat = new THREE.MeshStandardMaterial({
+                    color: 0x1a4a1a, roughness: 0.8
+                });
+                const top = new THREE.Mesh(topGeo, topMat);
+                top.position.y = 0;
+                group.add(top);
+
+                // Bottom rocky part
+                const botGeo = new THREE.ConeGeometry(size * 0.7, size * 1.5, 7);
+                const botMat = new THREE.MeshStandardMaterial({
+                    color: 0x4a3a2a, roughness: 0.95
+                });
+                const bot = new THREE.Mesh(botGeo, botMat);
+                bot.position.y = -size * 0.75 - 0.75;
+                bot.rotation.x = Math.PI;
+                group.add(bot);
+
+                // Mini trees on island
+                for (let i = 0; i < 3; i++) {
+                    const tGeo = new THREE.ConeGeometry(0.4, 1.5, 5);
+                    const tMat = new THREE.MeshStandardMaterial({
+                        color: new THREE.Color().setHSL(rand(0.25, 0.4), 0.5, 0.25),
+                        emissive: new THREE.Color().setHSL(rand(0.75, 0.85), 0.4, 0.1),
+                        emissiveIntensity: 0.2
+                    });
+                    const tree = new THREE.Mesh(tGeo, tMat);
+                    tree.position.set(rand(-size * 0.5, size * 0.5), 1.5, rand(-size * 0.5, size * 0.5));
+                    group.add(tree);
+                }
+
+                // Glowing particles underneath
+                const particleCount = 15;
+                const pGeo = new THREE.BufferGeometry();
+                const pPos = new Float32Array(particleCount * 3);
+                for (let i = 0; i < particleCount; i++) {
+                    pPos[i * 3] = rand(-size * 0.5, size * 0.5);
+                    pPos[i * 3 + 1] = rand(-size * 2, -1);
+                    pPos[i * 3 + 2] = rand(-size * 0.5, size * 0.5);
+                }
+                pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+                const pMat = new THREE.PointsMaterial({
+                    color: 0x7b68ee, size: 0.15, transparent: true, opacity: 0.7,
+                    blending: THREE.AdditiveBlending
+                });
+                group.add(new THREE.Points(pGeo, pMat));
+
+                this.group = group;
+                this.baseY = height;
+                group.position.y = height;
+                this.el.setObject3D('mesh', group);
+            },
+            tick(t) {
+                if (this.group) {
+                    this.group.position.y = this.baseY + Math.sin(t * 0.0005 + this.baseY) * 0.6;
+                    this.group.rotation.y = t * 0.00005;
+                }
+            }
+        });
+
+        /* ───────── Energy Beam ───────── */
+        AFRAME.registerComponent('energy-beam', {
+            schema: {
+                from: { type: 'vec3' }, to: { type: 'vec3' },
+                color: { type: 'color', default: '#7b68ee' }
+            },
+            init() {
+                const { from, to, color } = this.data;
+                const points = [
+                    new THREE.Vector3(from.x, from.y, from.z),
+                    new THREE.Vector3(to.x, to.y, to.z)
+                ];
+                const geom = new THREE.BufferGeometry().setFromPoints(points);
+                const mat = new THREE.LineBasicMaterial({
+                    color: new THREE.Color(color), transparent: true, opacity: 0.3,
+                    blending: THREE.AdditiveBlending
+                });
+                this.el.setObject3D('mesh', new THREE.Line(geom, mat));
+                this.mat = mat;
+            },
+            tick(t) {
+                if (this.mat) this.mat.opacity = 0.15 + Math.sin(t * 0.003) * 0.15;
+            }
+        });
+
+        /* ───────── Particle Waterfall ───────── */
+        AFRAME.registerComponent('particle-waterfall', {
+            schema: { height: { default: 8 }, width: { default: 1 } },
+            init() {
+                const count = 200;
+                const geom = new THREE.BufferGeometry();
+                this.positions = new Float32Array(count * 3);
+                this.velocities = [];
+                const { height, width } = this.data;
+
+                for (let i = 0; i < count; i++) {
+                    this.positions[i * 3] = rand(-width / 2, width / 2);
+                    this.positions[i * 3 + 1] = rand(0, height);
+                    this.positions[i * 3 + 2] = rand(-0.2, 0.2);
+                    this.velocities.push(rand(2, 5));
+                }
+                geom.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
+                const mat = new THREE.PointsMaterial({
+                    color: 0x88ccff, size: 0.08, transparent: true, opacity: 0.6,
+                    blending: THREE.AdditiveBlending
+                });
+                this.points = new THREE.Points(geom, mat);
+                this.el.setObject3D('mesh', this.points);
+                this.height = height;
+                this.width = width;
+            },
+            tick(_, dt) {
+                if (!dt) return;
+                const dtSec = dt * 0.001;
+                const pos = this.positions;
+                for (let i = 0; i < pos.length / 3; i++) {
+                    pos[i * 3 + 1] -= this.velocities[i] * dtSec;
+                    if (pos[i * 3 + 1] < 0) {
+                        pos[i * 3 + 1] = this.height;
+                        pos[i * 3] = rand(-this.width / 2, this.width / 2);
+                    }
+                }
+                this.points.geometry.attributes.position.needsUpdate = true;
+            }
+        });
+
+        /* ───────── Ruin Columns ───────── */
+        AFRAME.registerComponent('ruin-columns', {
+            schema: { count: { default: 10 }, radius: { default: 8 }, maxHeight: { default: 6 } },
+            init() {
+                const { count, radius, maxHeight } = this.data;
+                const group = new THREE.Group();
+                const mat = new THREE.MeshStandardMaterial({ color: 0x8a7a6a, roughness: 0.92, metalness: 0.05 });
+
+                for (let i = 0; i < count; i++) {
+                    const a = rand(0, TAU), d = rand(3, radius);
+                    const x = Math.cos(a) * d, z = Math.sin(a) * d;
+                    const h = rand(1.5, maxHeight);
+                    const broken = Math.random() > 0.5;
+
+                    const geo = new THREE.CylinderGeometry(0.3, 0.35, h, 8);
+                    const col = new THREE.Mesh(geo, mat);
+                    col.position.set(x, h / 2, z);
+                    if (broken) col.rotation.set(rand(-0.2, 0.2), 0, rand(-0.3, 0.3));
+                    col.castShadow = true;
+                    group.add(col);
+
+                    // Base
+                    const baseGeo = new THREE.CylinderGeometry(0.5, 0.55, 0.3, 8);
+                    const base = new THREE.Mesh(baseGeo, mat);
+                    base.position.set(x, 0.15, z);
+                    group.add(base);
+                }
+                this.el.setObject3D('mesh', group);
+            }
+        });
+
+        /* ───────── Rune Stones ───────── */
+        AFRAME.registerComponent('rune-stones', {
+            schema: { count: { default: 5 }, radius: { default: 4 } },
+            init() {
+                const { count, radius } = this.data;
+                const group = new THREE.Group();
+
+                for (let i = 0; i < count; i++) {
+                    const angle = (i / count) * TAU;
+                    const x = Math.cos(angle) * radius;
+                    const z = Math.sin(angle) * radius;
+
+                    const geo = new THREE.BoxGeometry(0.6, 1.2, 0.15);
+                    const col = new THREE.Color().setHSL(rand(0.7, 0.9), 0.6, 0.3);
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: 0x4a4a5a, emissive: col, emissiveIntensity: 0.3, roughness: 0.7
+                    });
+                    const stone = new THREE.Mesh(geo, mat);
+                    stone.position.set(x, 0.6, z);
+                    stone.rotation.y = angle;
+                    group.add(stone);
+                }
+                this.el.setObject3D('mesh', group);
+                this.group = group;
+            },
+            tick(t) {
+                if (!this.group) return;
+                this.group.children.forEach((stone, i) => {
+                    stone.material.emissiveIntensity = 0.2 + Math.sin(t * 0.002 + i * 1.5) * 0.2;
+                });
+            }
+        });
+
+        /* ───────── Portal Effect ───────── */
+        AFRAME.registerComponent('portal-effect', {
+            init() {
+                const group = new THREE.Group();
+
+                // Outer ring
+                const ringGeo = new THREE.TorusGeometry(2, 0.15, 8, 32);
+                const ringMat = new THREE.MeshStandardMaterial({
+                    color: 0xff69b4, emissive: 0xff69b4, emissiveIntensity: 0.5,
+                    roughness: 0.2, metalness: 0.8
+                });
+                group.add(new THREE.Mesh(ringGeo, ringMat));
+
+                // Inner swirl (flat disc with emissive)
+                const discGeo = new THREE.CircleGeometry(1.8, 32);
+                const discMat = new THREE.MeshStandardMaterial({
+                    color: 0x1a0a2e, emissive: 0x7b68ee, emissiveIntensity: 0.3,
+                    transparent: true, opacity: 0.6, side: THREE.DoubleSide,
+                    roughness: 0.1, metalness: 0.9
+                });
+                const disc = new THREE.Mesh(discGeo, discMat);
+                group.add(disc);
+
+                // Particles around portal
+                const pCount = 50;
+                const pGeo = new THREE.BufferGeometry();
+                const pPositions = new Float32Array(pCount * 3);
+                for (let i = 0; i < pCount; i++) {
+                    const a = rand(0, TAU), r = rand(1.5, 2.5);
+                    pPositions[i * 3] = Math.cos(a) * r;
+                    pPositions[i * 3 + 1] = Math.sin(a) * r;
+                    pPositions[i * 3 + 2] = rand(-0.3, 0.3);
+                }
+                pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+                const pMat = new THREE.PointsMaterial({
+                    color: 0xff69b4, size: 0.1, transparent: true, opacity: 0.7,
+                    blending: THREE.AdditiveBlending
+                });
+                group.add(new THREE.Points(pGeo, pMat));
+
+                const light = new THREE.PointLight(0xff69b4, 0.8, 15);
+                group.add(light);
+                this.light = light;
+
+                this.el.setObject3D('mesh', group);
+                this.group = group;
+            },
+            tick(t) {
+                if (this.group) {
+                    this.group.rotation.z = t * 0.0003;
+                    this.light.intensity = 0.5 + Math.sin(t * 0.003) * 0.4;
+                }
+            }
+        });
+
+        /* ───────── Bio-luminescent Plants ───────── */
+        AFRAME.registerComponent('bio-plants', {
+            schema: { count: { default: 25 }, radius: { default: 14 } },
+            init() {
+                const { count, radius } = this.data;
+                const group = new THREE.Group();
+
+                for (let i = 0; i < count; i++) {
+                    const a = rand(0, TAU), d = rand(1, radius);
+                    const x = Math.cos(a) * d, z = Math.sin(a) * d;
+                    const h = rand(0.3, 1.5);
+                    const hue = rand(0.3, 0.5);
+                    const col = new THREE.Color().setHSL(hue, 0.8, 0.45);
+
+                    // Stem
+                    const sGeo = new THREE.CylinderGeometry(0.02, 0.04, h, 4);
+                    const sMat = new THREE.MeshStandardMaterial({ color: 0x1a3a1a });
+                    const stem = new THREE.Mesh(sGeo, sMat);
+                    stem.position.set(x, h / 2, z);
+                    group.add(stem);
+
+                    // Glowing tip
+                    const tGeo = new THREE.SphereGeometry(rand(0.06, 0.15), 6, 6);
+                    const tMat = new THREE.MeshStandardMaterial({
+                        color: col, emissive: col, emissiveIntensity: 0.6,
+                        transparent: true, opacity: 0.8
+                    });
+                    const tip = new THREE.Mesh(tGeo, tMat);
+                    tip.position.set(x, h + 0.05, z);
+                    group.add(tip);
+                }
+                this.el.setObject3D('mesh', group);
+            }
+        });
+
+        /* ───────── Lily Pads ───────── */
+        AFRAME.registerComponent('lily-pads', {
+            schema: { count: { default: 8 }, radius: { default: 12 } },
+            init() {
+                const { count, radius } = this.data;
+                const group = new THREE.Group();
+
+                for (let i = 0; i < count; i++) {
+                    const a = rand(0, TAU), d = rand(2, radius);
+                    const x = Math.cos(a) * d, z = Math.sin(a) * d;
+                    const r = rand(0.5, 1.5);
+                    const geo = new THREE.CircleGeometry(r, 8);
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: new THREE.Color().setHSL(rand(0.28, 0.38), 0.5, 0.2),
+                        roughness: 0.6, side: THREE.DoubleSide
+                    });
+                    const pad = new THREE.Mesh(geo, mat);
+                    pad.rotation.x = -Math.PI / 2;
+                    pad.position.set(x, 0.08, z);
+                    group.add(pad);
+                }
+                this.el.setObject3D('mesh', group);
+            }
+        });
+
+        /* ───────── Marsh Fog ───────── */
+        AFRAME.registerComponent('marsh-fog', {
+            schema: { radius: { default: 15 }, count: { default: 15 } },
+            init() {
+                const { radius, count } = this.data;
+                const group = new THREE.Group();
+
+                for (let i = 0; i < count; i++) {
+                    const a = rand(0, TAU), d = rand(2, radius);
+                    const geo = new THREE.PlaneGeometry(rand(3, 7), rand(1, 2.5));
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: 0x1a3a2a, transparent: true, opacity: rand(0.05, 0.12),
+                        side: THREE.DoubleSide, depthWrite: false
+                    });
+                    const fog = new THREE.Mesh(geo, mat);
+                    fog.position.set(Math.cos(a) * d, rand(0.3, 1.5), Math.sin(a) * d);
+                    fog.rotation.y = rand(0, TAU);
+                    group.add(fog);
+                }
+                this.el.setObject3D('mesh', group);
+                this.group = group;
+            },
+            tick(t) {
+                if (!this.group) return;
+                this.group.children.forEach((fog, i) => {
+                    fog.material.opacity = 0.06 + Math.sin(t * 0.0005 + i) * 0.04;
+                    fog.position.x += Math.sin(t * 0.0002 + i) * 0.002;
+                });
+            }
+        });
+
+        /* ───────── Path Markers ───────── */
+        AFRAME.registerComponent('path-markers', {
+            schema: {
+                from: { type: 'vec3' }, to: { type: 'vec3' },
+                count: { default: 8 }, color: { type: 'color', default: '#7b68ee' }
+            },
+            init() {
+                const { from, to, count, color } = this.data;
+                const group = new THREE.Group();
+                const col = new THREE.Color(color);
+
+                for (let i = 1; i < count; i++) {
+                    const t = i / count;
+                    const x = lerp(from.x, to.x, t);
+                    const z = lerp(from.z, to.z, t);
+
+                    // Small glowing stone
+                    const geo = new THREE.SphereGeometry(0.12, 6, 6);
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: col, emissive: col, emissiveIntensity: 0.4, roughness: 0.2
+                    });
+                    const marker = new THREE.Mesh(geo, mat);
+                    marker.position.set(x, 0.15, z);
+                    group.add(marker);
+
+                    // Tiny light
+                    const light = new THREE.PointLight(col, 0.15, 3);
+                    light.position.set(x, 0.3, z);
+                    group.add(light);
+                }
+                this.el.setObject3D('mesh', group);
+            }
+        });
+
+        /* ───────── Wandering Light ───────── */
+        AFRAME.registerComponent('wandering-light', {
+            tick(t) {
+                const time = t * 0.0003;
+                this.el.object3D.position.set(
+                    Math.sin(time) * 15,
+                    5 + Math.sin(time * 1.3) * 3,
+                    Math.cos(time * 0.7) * 15
+                );
+            }
+        });
+
+        /* ───────── Info Point (Interactive) ───────── */
+        AFRAME.registerComponent('info-point', {
+            schema: {
+                title: { default: '' },
+                desc: { default: '' }
+            },
+            init() {
+                this.el.classList.add('interactive');
+
+                this.el.addEventListener('mouseenter', () => {
+                    const panel = document.getElementById('info-panel');
+                    const titleEl = document.getElementById('info-title');
+                    const descEl = document.getElementById('info-desc');
+                    titleEl.textContent = this.data.title;
+                    descEl.textContent = this.data.desc;
+                    panel.classList.add('visible');
+
+                    // VR panel
+                    const vrPanel = document.getElementById('vr-info-panel');
+                    const vrTitle = document.getElementById('vr-info-title');
+                    const vrDesc = document.getElementById('vr-info-desc');
+                    if (vrPanel && vrTitle && vrDesc) {
+                        vrTitle.setAttribute('value', this.data.title);
+                        vrDesc.setAttribute('value', this.data.desc);
+                        vrPanel.setAttribute('visible', 'true');
+                        // Position near camera
+                        const cam = document.getElementById('camera');
+                        if (cam) {
+                            const wp = new THREE.Vector3();
+                            cam.object3D.getWorldPosition(wp);
+                            const dir = new THREE.Vector3();
+                            cam.object3D.getWorldDirection(dir);
+                            vrPanel.object3D.position.set(wp.x + dir.x * 2, wp.y + 0.3, wp.z + dir.z * 2);
+                        }
+                    }
+                });
+
+                this.el.addEventListener('mouseleave', () => {
+                    document.getElementById('info-panel').classList.remove('visible');
+                    const vrPanel = document.getElementById('vr-info-panel');
+                    if (vrPanel) vrPanel.setAttribute('visible', 'false');
+                });
+            }
+        });
+
+        /* ───────── VR Panel (look-at camera) ───────── */
+        AFRAME.registerComponent('vr-panel', {
+            tick() {
+                const cam = document.getElementById('camera');
+                if (!cam) return;
+                const wp = new THREE.Vector3();
+                cam.object3D.getWorldPosition(wp);
+                this.el.object3D.lookAt(wp);
+            }
+        });
+
+        /* ───────── Biome Detector ───────── */
+        AFRAME.registerComponent('biome-detector', {
+            init() {
+                this.label = document.getElementById('biome-label');
+                this.currentBiome = '';
+            },
+            tick() {
+                const pos = this.el.object3D.position;
+                let biome = 'Enchanted Grove';
+                const biomes = [
+                    { name: 'Crystal Caverns', x: 0, z: -40, r: 22 },
+                    { name: 'Floating Islands', x: 40, z: 0, r: 22 },
+                    { name: 'Ancient Ruins', x: 0, z: 40, r: 22 },
+                    { name: 'Bioluminescent Marsh', x: -40, z: 0, r: 22 },
+                ];
+                for (const b of biomes) {
+                    const dx = pos.x - b.x, dz = pos.z - b.z;
+                    if (Math.sqrt(dx * dx + dz * dz) < b.r) {
+                        biome = b.name;
+                        break;
+                    }
+                }
+                if (biome !== this.currentBiome) {
+                    this.currentBiome = biome;
+                    if (this.label) this.label.textContent = biome;
+                }
+            }
+        });
+
+        /* ───────── Escape Route Arrows (Accessibility) ───────── */
+        AFRAME.registerComponent('escape-route-arrows', {
+            schema: {
+                from: { type: 'vec3', default: { x: 0, y: 0, z: 0 } },
+                to: { type: 'vec3', default: { x: 0, y: 0, z: 8 } },
+                count: { default: 8 },
+                label: { default: 'EXIT' }
+            },
+            init() {
+                const { from, to, count, label } = this.data;
+                const group = new THREE.Group();
+                this.arrowMeshes = [];
+
+                const dx = to.x - from.x;
+                const dz = to.z - from.z;
+                const angle = Math.atan2(dx, dz); // rotation to face direction
+
+                for (let i = 0; i < count; i++) {
+                    const t = i / count;
+                    const x = lerp(from.x, to.x, t);
+                    const z = lerp(from.z, to.z, t);
+
+                    // === Chevron Arrow Shape ===
+                    const arrowShape = new THREE.Shape();
+                    // Large V-shaped chevron pointing forward
+                    const w = 0.6;  // half-width
+                    const h = 0.5;  // height of chevron
+                    const th = 0.12; // thickness
+                    arrowShape.moveTo(0, h);           // tip
+                    arrowShape.lineTo(-w, -h * 0.3);   // bottom-left outer
+                    arrowShape.lineTo(-w + th * 1.5, -h * 0.3); // bottom-left inner
+                    arrowShape.lineTo(0, h - th * 2.5); // inner tip
+                    arrowShape.lineTo(w - th * 1.5, -h * 0.3);  // bottom-right inner
+                    arrowShape.lineTo(w, -h * 0.3);    // bottom-right outer
+                    arrowShape.lineTo(0, h);            // back to tip
+
+                    const arrowGeo = new THREE.ShapeGeometry(arrowShape);
+                    const arrowMat = new THREE.MeshStandardMaterial({
+                        color: 0xffdc00,
+                        emissive: 0xffdc00,
+                        emissiveIntensity: 0.7,
+                        roughness: 0.3,
+                        metalness: 0.1,
+                        side: THREE.DoubleSide,
+                        transparent: true,
+                        opacity: 0.9,
+                        depthWrite: false
+                    });
+
+                    const arrow = new THREE.Mesh(arrowGeo, arrowMat);
+                    // Lay flat on ground, rotated to face direction of travel
+                    arrow.rotation.x = -Math.PI / 2;
+                    arrow.rotation.z = -angle;
+                    arrow.position.set(x, 0.08, z);
+                    arrow.scale.set(1.2, 1.2, 1.2);
+                    group.add(arrow);
+                    this.arrowMeshes.push(arrow);
+
+                    // Add a subtle glow light every 3rd arrow
+                    if (i % 3 === 0) {
+                        const glowLight = new THREE.PointLight(0xffdc00, 0.25, 5);
+                        glowLight.position.set(x, 0.4, z);
+                        group.add(glowLight);
+                    }
+                }
+
+                // EXIT sign at the destination
+                this.el.setObject3D('mesh', group);
+
+                // Add A-Frame text label at the "to" end
+                const signEl = document.createElement('a-entity');
+                signEl.setAttribute('position', `${to.x} 2.2 ${to.z}`);
+                signEl.setAttribute('text', `value: ${label}; align: center; width: 6; color: #ffdc00; font: roboto; anchor: center; baseline: center`);
+                signEl.setAttribute('look-at', '[camera]');
+                signEl.classList.add('escape-sign');
+                this.el.appendChild(signEl);
+
+                // Also add a ground sign panel
+                const panelEl = document.createElement('a-entity');
+                panelEl.setAttribute('position', `${to.x} 0.01 ${to.z}`);
+                panelEl.setAttribute('geometry', 'primitive: circle; radius: 1.5');
+                panelEl.setAttribute('rotation', '-90 0 0');
+                panelEl.setAttribute('material', 'color: #ffdc00; emissive: #ffdc00; emissiveIntensity: 0.5; opacity: 0.25; transparent: true; side: double; depthWrite: false');
+                panelEl.classList.add('escape-sign');
+                this.el.appendChild(panelEl);
+            },
+            tick(t) {
+                // Pulsing animation for visibility
+                const pulse = 0.5 + Math.sin(t * 0.004) * 0.4;
+                const stagger = 0.003;
+                this.arrowMeshes.forEach((arrow, i) => {
+                    const localPulse = 0.45 + Math.sin(t * 0.004 + i * 0.8) * 0.45;
+                    arrow.material.emissiveIntensity = 0.4 + localPulse * 0.5;
+                    arrow.material.opacity = 0.5 + localPulse * 0.45;
+                });
+            }
+        });
+
+        /* ───────── Escape Arrow Toggle ───────── */
+        function toggleEscapeArrows() {
+            const group = document.getElementById('escape-arrows-group');
+            const btn = document.getElementById('a11y-toggle');
+            if (!group) return;
+
+            const isVisible = group.getAttribute('visible') !== 'false';
+            group.setAttribute('visible', !isVisible);
+            btn.classList.toggle('active', !isVisible);
+            btn.innerHTML = `<span class="icon">♿</span> Escape Arrows: ${!isVisible ? 'ON' : 'OFF'}`;
+        }
+
+        /* ───────── Loading Screen ───────── */
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                const loader = document.getElementById('loading-screen');
+                loader.classList.add('fade-out');
+                setTimeout(() => loader.style.display = 'none', 1200);
+            }, 3200);
+        });
+    </script>
+</body>
+
+</html>
